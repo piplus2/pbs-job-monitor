@@ -534,8 +534,13 @@ class PBSJobMonitor:
         client = paramiko.SSHClient()
         client.load_system_host_keys()
         client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        # Empty password falls back to SSH keys / agent
-        client.connect(host, username=user, password=password or None, timeout=20)
+        # With a password, skip keys: paramiko tries every agent / ~/.ssh key
+        # first, and the server drops the connection after MaxAuthTries
+        # failures, so the password is then never tried ("No existing session").
+        # Empty password falls back to SSH keys / agent.
+        use_keys = not password
+        client.connect(host, username=user, password=password or None, timeout=20,
+                       allow_agent=use_keys, look_for_keys=use_keys)
         with self.ssh_lock:
             self.ssh = client
 
